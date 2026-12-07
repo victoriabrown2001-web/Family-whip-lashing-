@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Whiplash</title>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#2b2bff;--ink:#14122b;--lemon:#ffe14d;--pink:#ff5fa2;--paper:#fffdf5}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--paper);font:800 18px/1.4 Nunito,system-ui,sans-serif;display:flex;justify-content:center}
+#app{width:100%;max-width:560px;padding:24px 20px 48px;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:'Bowlby One',Impact,sans-serif;font-weight:400;margin:0;line-height:1.05}
+h1{font-size:clamp(44px,13vw,72px);color:var(--lemon);transform:rotate(-3deg);text-shadow:4px 4px 0 var(--ink)}
+h2{font-size:30px;color:var(--lemon)}
+p{margin:0}
+.muted{opacity:.8;font-weight:600}
+button,input,textarea{font:inherit;color:var(--ink)}
+button{border:3px solid var(--ink);background:var(--lemon);border-radius:14px;padding:14px 18px;cursor:pointer;box-shadow:4px 4px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+button.alt{background:var(--pink)}
+button.ghost{background:var(--paper)}
+button:disabled{opacity:.4;cursor:not-allowed}
+input,textarea{width:100%;border:3px solid var(--ink);border-radius:14px;padding:12px 14px;background:var(--paper)}
+textarea{min-height:110px;resize:vertical}
+:focus-visible{outline:4px solid var(--paper);outline-offset:2px}
+.card{background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:18px;padding:18px;box-shadow:6px 6px 0 var(--ink)}
+.prompt{font-family:'Bowlby One',Impact,sans-serif;font-weight:400;font-size:26px;line-height:1.15}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.vote{display:flex;flex-direction:column;gap:8px;text-align:left;padding:18px;font-size:22px;background:var(--paper)}
+.vote .n{font-size:14px;opacity:.7}
+.vote.won{background:var(--lemon)}
+.score{display:flex;justify-content:space-between;padding:10px 4px;border-bottom:2px dashed var(--paper)}
+.score:first-child{color:var(--lemon);font-size:24px}
+.who{color:var(--pink);font-size:15px}
+.small{font-size:14px}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const PROMPTS=[
+"The worst name for a pet goldfish",
+"A terrible thing to say at Grandma's dinner table",
+"What the dog is really thinking right now",
+"The title of a boring superhero movie",
+"A bad slogan for a pizza place",
+"Something you should NOT bring to a sleepover",
+"The secret ingredient in Dad's famous chili",
+"A rule that should exist at every family road trip",
+"The worst superpower to have",
+"What aliens would say after visiting our house",
+"A very unhelpful thing to yell during a soccer game",
+"The name of a cereal nobody would buy",
+"Something you'd find at the bottom of Mom's purse",
+"A weird thing to put on a pizza",
+"The worst gift to get for your birthday",
+"What your cat does when you leave the house",
+"A bad name for a bakery",
+"The last thing you want to hear from a pilot",
+"The world's most useless invention",
+"A funny excuse for why you're late to school",
+"What the inside of a teenager's backpack smells like",
+"The worst theme for a birthday party",
+"A silly new Olympic sport",
+"Something grown-ups pretend to understand",
+"The name of a band made up of grandparents",
+"A bad thing to say on the first day of school",
+"What a snowman thinks about in July",
+"The weirdest thing to find in your sandwich",
+"A terrible name for a baby dinosaur",
+"Something you'd never want to hear from the dentist",
+"The title of the world's worst bedtime story",
+"What the moon says about us",
+"A bad place to hide during hide-and-seek",
+"The most annoying ringtone ever",
+"A silly new holiday and how we celebrate it",
+"What's really in the mystery meat",
+"The worst thing to sneeze into",
+"A bad pickup line from a robot",
+"Something that should never be microwaved",
+"The name of a very unlucky wizard"
+];
+const $=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let G={players:[],rounds:3,round:0,scores:{},used:[],tasks:[],t:0,matches:[],m:0,votes:[0,0]};
+
+function show(html,bind){$.innerHTML=html;window.scrollTo(0,0);bind&&bind()}
+const on=(id,fn)=>document.getElementById(id).onclick=fn;
+
+function setup(){
+  const saved=G.players.length?G.players:['','',''];
+  show(`<h1>Family Whiplash</h1>
+  <p class="muted">Pass one phone around. Write your funniest answers, then everyone votes. Needs 3 to 10 players.</p>
+  <div class="card" style="display:flex;flex-direction:column;gap:10px" id="names"></div>
+  <div class="row"><button class="ghost" id="add">Add player</button><button class="ghost" id="rem">Remove player</button></div>
+  <label class="small">Rounds <select id="rounds" style="font:inherit;padding:6px;border:3px solid var(--ink);border-radius:10px">${[1,2,3,4,5].map(n=>`<option ${n==G.rounds?'selected':''}>${n}</option>`).join('')}</select></label>
+  <button id="go">Start game</button>`,()=>{
+    const box=document.getElementById('names');
+    const draw=l=>{box.innerHTML=l.map((n,i)=>`<input maxlength="14" placeholder="Player ${i+1} name" value="${esc(n)}">`).join('')};
+    let list=[...saved];draw(list);
+    const read=()=>list=[...box.querySelectorAll('input')].map(i=>i.value.trim());
+    on('add',()=>{read();if(list.length<10){list.push('');draw(list)}});
+    on('rem',()=>{read();if(list.length>3){list.pop();draw(list)}});
+    on('go',()=>{read();
+      const names=list.filter(Boolean);
+      if(names.length<3||new Set(names.map(n=>n.toLowerCase())).size!==names.length){alert('Enter 3 or more different names.');return}
+      G.players=names;G.rounds=+document.getElementById('rounds').value;G.round=0;
+      G.scores=Object.fromEntries(names.map(n=>[n,0]));G.used=[];startRound()});
+  });
+}
+
+function startRound(){
+  G.round++;
+  const n=G.players.length,order=shuffle(G.players);
+  if(G.used.length+n>PROMPTS.length)G.used=[];
+  const pool=shuffle(PROMPTS.map((_,i)=>i).filter(i=>!G.used.includes(i))).slice(0,n);
+  G.used.push(...pool);
+  G.matches=pool.map((p,i)=>({prompt:PROMPTS[p],players:[order[i],order[(i+1)%n]],answers:[null,null]}));
+  G.tasks=[];
+  G.players.forEach(p=>G.matches.forEach((m,mi)=>{const s=m.players.indexOf(p);if(s>-1)G.tasks.push({p,mi,s})}));
+  G.t=0;passScreen();
+}
+
+function passScreen(){
+  const t=G.tasks[G.t];
+  const first=G.t===0||G.tasks[G.t-1].p!==t.p;
+  if(!first){return answerScreen()}
+  show(`<h2>Round ${G.round} of ${G.rounds}</h2>
+  <div class="card"><p class="muted">Pass the phone to</p><p class="prompt">${esc(t.p)}</p></div>
+  <p class="muted">Everyone else, look away.</p>
+  <button id="ok">I'm ${esc(t.p)}. Show my prompt</button>`,()=>on('ok',answerScreen));
+}
+
+function answerScreen(){
+  const t=G.tasks[G.t],m=G.matches[t.mi];
+  const mine=G.tasks.filter(x=>x.p===t.p),idx=mine.indexOf(t)+1;
+  show(`<p class="who">${esc(t.p)}, prompt ${idx} of ${mine.length}</p>
+  <div class="card"><p class="prompt">${esc(m.prompt)}</p></div>
+  <textarea id="ans" maxlength="90" placeholder="Type your answer" aria-label="Your answer"></textarea>
+  <button id="sub">Lock it in</button>`,()=>{
+    const a=document.getElementById('ans');a.focus();
+    on('sub',()=>{
+      const v=a.value.trim();
+      if(!v){a.focus();return}
+      m.answers[t.s]=v;G.t++;
+      if(G.t>=G.tasks.length){G.m=0;voteScreen()}
+      else passScreen();
+    });
+  });
+}
+
+function voteScreen(){
+  const m=G.matches[G.m];G.votes=[0,0];
+  const voters=G.players.length-2;
+  show(`<h2>Round ${G.round}: matchup ${G.m+1} of ${G.matches.length}</h2>
+  <div class="card"><p class="prompt">${esc(m.prompt)}</p></div>
+  <p class="muted">Tap the funniest answer, once per voter. ${esc(m.players.join(' and '))} sit this one out (${voters} ${voters==1?'vote':'votes'}).</p>
+  <button class="vote" id="v0"><span>${esc(m.answers[0])}</span><span class="n" id="c0">0 votes</span></button>
+  <button class="vote" id="v1"><span>${esc(m.answers[1])}</span><span class="n" id="c1">0 votes</span></button>
+  <div class="row"><button class="ghost" id="undo">Undo</button><button id="done" disabled>Reveal</button></div>`,()=>{
+    let hist=[];
+    const upd=()=>{
+      [0,1].forEach(i=>document.getElementById('c'+i).textContent=G.votes[i]+(G.votes[i]==1?' vote':' votes'));
+      document.getElementById('done').disabled=G.votes[0]+G.votes[1]!==voters;
+    };
+    [0,1].forEach(i=>on('v'+i,()=>{if(G.votes[0]+G.votes[1]<voters){G.votes[i]++;hist.push(i);upd()}}));
+    on('undo',()=>{const i=hist.pop();if(i!==undefined){G.votes[i]--;upd()}});
+    on('done',revealScreen);
+  });
+}
+
+function revealScreen(){
+  const m=G.matches[G.m],[a,b]=G.votes,voters=a+b;
+  const pts=[a*100,b*100];
+  if(voters>0&&a===voters)pts[0]+=500;
+  if(voters>0&&b===voters)pts[1]+=500;
+  m.players.forEach((p,i)=>G.scores[p]+=pts[i]);
+  const sweep=i=>voters>0&&G.votes[i]===voters?' Sweep bonus +500!':'';
+  show(`<h2>The reveal</h2>
+  <div class="card"><p class="prompt">${esc(m.prompt)}</p></div>
+  ${[0,1].map(i=>`<div class="vote card ${G.votes[i]>G.votes[1-i]?'won':''}" style="box-shadow:6px 6px 0 var(--ink)"><span>${esc(m.answers[i])}</span><span class="n"><b>${esc(m.players[i])}</b>: ${G.votes[i]} votes, +${pts[i]} points.${sweep(i)}</span></div>`).join('')}
+  <button id="next">${G.m+1<G.matches.length?'Next matchup':'See scores'}</button>`,()=>on('next',()=>{
+    if(++G.m<G.matches.length)voteScreen();else scoreScreen();
+  }));
+}
+
+function scoreScreen(){
+  const rank=Object.entries(G.scores).sort((a,b)=>b[1]-a[1]);
+  const last=G.round>=G.rounds;
+  const top=rank[0][1],winners=rank.filter(r=>r[1]===top).map(r=>r[0]);
+  show(`<h2>${last?'Final scores':'Scores after round '+G.round}</h2>
+  ${last?`<div class="card"><p class="muted">${winners.length>1?'Tie! Winners':'Winner'}</p><p class="prompt">${esc(winners.join(' and '))}</p></div>`:''}
+  <div>${rank.map(([n,s])=>`<div class="score"><span>${esc(n)}</span><span>${s}</span></div>`).join('')}</div>
+  ${last?'<button id="again">Play again with same players</button><button class="ghost" id="new">New players</button>':'<button id="nr">Start round '+(G.round+1)+'</button>'}`,()=>{
+    if(last){
+      on('again',()=>{G.round=0;G.scores=Object.fromEntries(G.players.map(n=>[n,0]));startRound()});
+      on('new',()=>{G.players=[];setup()});
+    }else on('nr',startRound);
+  });
+}
+setup();
+</script>
+</body>
+</html>
